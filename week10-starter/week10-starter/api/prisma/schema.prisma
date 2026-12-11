@@ -1,0 +1,69 @@
+
+
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  STUDENT
+  ORGANISER
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  name         String    @db.VarChar(100)
+
+  passwordHash String
+  role         Role      @default(STUDENT)
+  createdAt    DateTime  @default(now())
+  bookings     Booking[]
+  events       Event[]
+}
+
+enum Category {
+  talk
+  workshop
+  social
+  sport
+}
+
+model Event {
+  id          Int       @id @default(autoincrement())
+  title       String    @db.VarChar(100)
+  category    Category
+  startsAt    DateTime
+  location    String    @db.VarChar(100)
+  capacity    Int
+  booked      Int       @default(0)
+  description String    @default("") @db.VarChar(500)
+  createdAt   DateTime  @default(now())
+  bookings    Booking[]
+
+  organiserId Int
+  organiser   User      @relation(fields: [organiserId], references: [id])
+
+  @@index([startsAt])
+}
+
+model Booking {
+  id        Int      @id @default(autoincrement())
+  seats     Int
+  createdAt DateTime @default(now())
+  eventId   Int
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+  @@index([userId])
+  @@unique([userId, eventId])
+}

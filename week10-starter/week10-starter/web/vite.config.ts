@@ -1,0 +1,10 @@
+import { defineConfig } from "vitest/config";
+import vue from "@vitejs/plugin-vue";
+
+export default defineConfig({
+  plugins: [vue()],
+  test: {
+    environment: "jsdom",
+    coverage: { include: ["src/**/*.{ts,vue}"], exclude: ["src/main.ts"], reporter: ["text", "html"] },
+  },
+});
