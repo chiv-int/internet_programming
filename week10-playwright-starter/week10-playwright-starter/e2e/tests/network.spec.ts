@@ -1,0 +1,70 @@
+import { test, expect } from '../fixtures';
+import { API_URL, STATE, WEB_URL } from '../test-env';
+
+test('E1: a slow API shows "Loading..." first', async ({ page }) => {
+  await page.route(`${API_URL}/events`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+
+  await page.goto('/');
+  const status = page.getByRole('status');
+  await expect(status).toHaveText('Loading...');
+  await expect(page.getByRole('link', { name: 'Git Workshop' })).toBeVisible();
+  await expect(status).toBeHidden();
+});
+
+test.describe('as a student', () => {
+  test.use({ storageState: STATE.student });
+
+  test('E2: the API error of a booking is shown on the page', async ({ page, createEvent }) => {
+    const event = await createEvent({ capacity: 5 });
+    await page.route(`${API_URL}/events/${event.id}/bookings`, async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 409,
+          json: { statusCode: 409, message: 'Only 1 seat(s) left', error: 'Conflict' },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.goto(`/events/${event.id}`);
+    await page.getByLabel('Seats').fill('2');
+    const bookButton = page.getByRole('button', { name: 'Book' });
+    await bookButton.click();
+
+    await expect(page.getByRole('alert')).toHaveText('Only 1 seat(s) left');
+    await expect(bookButton).toBeEnabled();
+  });
+});
+
+test.describe('with an expired token', () => {
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: WEB_URL,
+          localStorage: [{ name: 'campus-events-token', value: 'expired.token.value' }],
+        },
+      ],
+    },
+  });
+
+  test('E3: the app logs you out instead of breaking', async ({ page }) => {
+    const meResponsePromise = page.waitForResponse(
+      (res) => res.url() === `${API_URL}/auth/me` && res.request().method() === 'GET',
+    );
+    await page.goto('/');
+
+    const meResponse = await meResponsePromise;
+    expect(meResponse.status()).toBe(401);
+
+    await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Git Workshop' })).toBeVisible();
+    const token = await page.evaluate(() => localStorage.getItem('campus-events-token'));
+    expect(token).toBeNull();
+  });
+});
